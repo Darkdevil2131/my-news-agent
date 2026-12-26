@@ -1,0 +1,38 @@
+import time
+from agent import rank
+
+def art(title, source, pos=0):
+    return {"title": title, "source": source, "link": "https://x/" + title, "pos": pos, "ts": time.time() - 3600}
+
+def test_filters_junk_and_boosts_topics(monkeypatch):
+    import agent
+    monkeypatch.setattr(agent, "link_works", lambda url: True)
+    top = rank({"articles": [art("Best laptop deals today", "A"), art("A quiet gadget update", "B"),
+                             art("New AI chip announced", "C", pos=5)]})["top"]
+    assert [a["title"] for a in top] == ["New AI chip announced", "A quiet gadget update"]
+
+def test_only_india_intern_roles_and_honest_failure(monkeypatch):
+    import agent
+    job = lambda title, place: {"title": title, "location": {"name": place}, "absolute_url": "https://j.example/1", "updated_at": "2026-12-01"}
+    class R:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"jobs": [job("Software Engineer Intern", "Bengaluru, India"), job("Software Intern", "Dublin"),
+                             job("Internal Auditor", "Pune"), job("Senior Engineer", "Pune")]}
+    monkeypatch.setattr(agent, "GREENHOUSE", ["acme"])
+    monkeypatch.setattr(agent, "LEVER", [])
+    monkeypatch.setattr(agent.requests, "get", lambda *a, **k: R())
+    assert [i["title"] for i in agent.internships({})["internships"]] == ["Software Engineer Intern"]
+    def down(*a, **k): raise OSError("down")
+    monkeypatch.setattr(agent.requests, "get", down)
+    assert agent.internships({})["internships"] is None
+
+def test_only_publisher_domains():
+    from agent import on_domain
+    assert on_domain("https://www.bbc.com/news/x", ("bbc.com",))
+    assert not on_domain("https://bbc.com.evil.example/x", ("bbc.com",))
+
+def test_fields():
+    from agent import category
+    titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern", "Intern"]
+    assert [category(t) for t in titles] == ["Data & AI", "HR", "Marketing & Content", "Tech", "Other"]

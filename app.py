@@ -1,0 +1,125 @@
+import os, re, threading, time
+import requests
+from flask import Flask, jsonify, render_template, request
+from agent import graph, CATEGORIES
+FIELDS = ["All", *CATEGORIES, "Other"]
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 4096
+cache = {"top": [], "internships": None, "at": 0, "tried": 0}
+lock = threading.Lock()
+hits = {}
+EMAIL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,}$")
+
+def refresh():
+    try:
+        result = graph.invoke({})
+        top = result["top"]
+        if top:  # keep the old list if feeds are down
+            cache.update(top=top, internships=result.get("internships"), at=time.time())
+    except Exception as ex:
+        print(f"refresh failed: {ex}", flush=True)
+    finally:
+        lock.release()
+
+def news():
+    now = time.time()
+    if now - cache["at"] > 1800 and now - cache["tried"] > 60 and lock.acquire(blocking=False):
+        cache["tried"] = now
+        worker = threading.Thread(target=refresh, daemon=True)
+        worker.start()
+        if not cache["top"]:
+            worker.join(25)
+    elif not cache["top"] and lock.acquire(timeout=25):
+        lock.release()  # another request was already loading
+    return cache
+
+def mailer(**data):
+    try:
+        data["secret"] = os.environ["MAILER_SECRET"]
+        r = requests.post(os.environ["MAILER_URL"], json=data, timeout=45)
+        r.raise_for_status()
+        return r.text.strip()
+    except Exception as ex:
+        print(f"mailer failed: {type(ex).__name__}", flush=True)
+        return "error"
+
+def page(title, text="", token="", action=""):
+    return render_template("action.html", title=title, text=text, token=token, action=action)
+
+@app.get("/")
+def home():
+    c = news()
+    updated = time.strftime("%d %b, %H:%M UTC", time.gmtime(c["at"])) if c["at"] else ""
+    field = request.args.get("domain", "All")
+    field = field if field in FIELDS else "All"
+    jobs = c["internships"]
+    if jobs is not None:
+        jobs = [j for j in jobs if field == "All" or j.get("domain") == field][:10]
+    return render_template("index.html", stories=c["top"], internships=jobs, fields=FIELDS, field=field, updated=updated)
+
+@app.get("/api/top")
+def api_top():
+    c = news()
+    if not c["top"] or time.time() - c["at"] > 6 * 3600:
+        return jsonify(error="no fresh news"), 503
+    return jsonify(stories=c["top"], internships=c["internships"])
+
+@app.post("/subscribe")
+def subscribe():
+    email = request.form.get("email", "").strip().lower()
+    if request.form.get("website"):  # bot trap
+        return page("Check your inbox")
+    if not EMAIL.match(email):
+        return page("That email doesn’t look right", "Go back and check the address."), 400
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0]
+    if len(hits) > 5000:
+        hits.clear()
+    recent = [t for t in hits.get(ip, []) if time.time() - t < 3600]
+    if len(recent) >= 5:
+        return page("Too many tries", "Try again in an hour."), 429
+    hits[ip] = recent + [time.time()]
+    field = request.form.get("domain", "All")
+    field = field if field in FIELDS else "All"
+    if mailer(action="subscribe", email=email, domain=field) == "ok":
+        return page("Check your inbox", "Open the confirmation email to start getting stories. Look in spam if you don’t see it.")
+    return page("Signup didn’t go through", "Please try again later."), 502
+
+@app.route("/<any(confirm, unsubscribe):action>", methods=["GET", "POST"])
+def manage(action):
+    token = request.values.get("token", "")
+    if request.method == "GET":  # a button, so email scanners can’t trigger it
+        return page(f"{action.title()} your subscription", token=token, action=action)
+    result = mailer(action=action, token=token)
+    if result == "ok":
+        return page("You’re subscribed" if action == "confirm" else "You’re unsubscribed")
+    return page("That didn’t work", "The link may be old. Try again later."), 400
+
+@app.get("/privacy")
+def privacy():
+    return page("Privacy", "We store your email address only to send this newsletter. It is kept in a private Google Sheet and deleted when you unsubscribe. We don’t sell it or add trackers. The page loads its fonts from Google Fonts.")
+
+@app.get("/health")
+def health():
+    return "ok"
+
+@app.errorhandler(404)
+def missing(_):
+    return page("Page not found"), 404
+
+@app.errorhandler(500)
+def broken(_):
+    return page("Something went wrong", "Try again in a minute."), 500
+
+@app.after_request
+def secure(r):
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'unsafe-inline'; script-src-attr 'unsafe-inline'; "
+        "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+        "img-src https: data:; frame-ancestors 'none'")
+    return r
+
+if __name__ == "__main__":
+    app.run(port=5000)

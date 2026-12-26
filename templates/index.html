@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero"><div class="wrap">
+  <h1>Tech news in five stories.</h1>
+  <p class="lede">From named publishers, with a link to every source. Free in your inbox.</p>
+  <form class="signup" method="post" action="/subscribe" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Signing up…'">
+    <input name="email" type="email" required placeholder="you@example.com" aria-label="Email address">
+    <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <select name="domain" aria-label="Internship field">{% for f in fields %}<option value="{{ f }}">{{ "All fields" if f == "All" else f }}</option>{% endfor %}</select>
+    <button>Subscribe</button>
+  </form>
+  <p class="fine">Unsubscribe from any email. <a href="#internships">See internships ↓</a></p>
+</div></section>
+<div class="wrap">
+{% if stories %}
+<ol class="stories">{% for s in stories %}<li class="story{% if loop.first %} lead{% endif %}">
+  {% if s.image %}<img class="photo" src="{{ s.image }}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+  <span class="n" aria-hidden="true">{{ loop.index }}</span>
+  <h2><a href="{{ s.link }}" target="_blank" rel="noopener">{{ s.title }}</a></h2>
+  {% if s.summary %}<p>{{ s.summary }}</p>{% endif %}<p class="soft">{{ s.source }}</p></li>{% endfor %}</ol>
+<section class="interns" id="internships">
+  <h2>Internship openings in India</h2>
+  <p class="boards">{% for f in fields %}<a href="/?domain={{ f|urlencode }}#internships"{% if f == field %} class="on" aria-current="true"{% endif %}>{{ f }}</a>{% endfor %}</p>
+  <p class="soft">From company job boards. Check eligibility on the apply page, and never pay to apply.</p>
+  {% if internships %}<ul>{% for s in internships %}<li><a href="{{ s.link }}" target="_blank" rel="noopener"><b>{{ s.title }}</b><span class="soft">{{ s.source }} · {{ s.summary }}</span></a></li>{% endfor %}</ul>
+  {% elif internships is none %}<p>The job boards couldn’t be loaded. Refresh in a little while.</p>
+  {% else %}<p>No India intern openings on the tracked company boards today.</p>{% endif %}
+  <h3>Search openings yourself</h3>
+  <p class="boards"><a href="https://internship.aicte-india.org/" target="_blank" rel="noopener">AICTE portal</a>
+  <a href="https://internshala.com/internships/machine-learning-internship/" target="_blank" rel="noopener">Internshala ML</a>
+  <a href="https://unstop.com/internships" target="_blank" rel="noopener">Unstop</a></p>
+</section>
+<p class="soft">Updated {{ updated }}</p>
+{% else %}<p style="padding:32px 0">Stories couldn’t be loaded. Refresh in a minute.</p>{% endif %}
+</div>
+{% endblock %}
