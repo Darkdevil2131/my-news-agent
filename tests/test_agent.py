@@ -60,3 +60,13 @@ def test_rank_fetches_open_graph_image_when_feed_has_none(monkeypatch):
     monkeypatch.setattr(agent.requests, "get", lambda *args, **kwargs: Response())
     top = agent.rank({"articles": [art("New technology story", "A")]})["top"]
     assert top[0]["image"] == "https://images.example/story.jpg"
+
+def test_is_new_only_marks_today_or_yesterday(monkeypatch):
+    import agent
+    monkeypatch.setattr(agent.time, "time", lambda: 1796133600)
+    today = "2026-12-01"
+    yesterday = "2026-11-30"
+    assert agent.is_new(today)
+    assert agent.is_new(yesterday)
+    assert not agent.is_new("2026-11-29")
+    assert not agent.is_new("")

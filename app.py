@@ -93,7 +93,10 @@ def api_top():
     c = news()
     if not c["top"] or time.time() - c["at"] > 6 * 3600:
         return jsonify(error="no fresh news"), 503
-    return jsonify(stories=c["top"], internships=c["internships"])
+    jobs = c["internships"]
+    if jobs is not None:  # the email shows the summary, so the label goes there
+        jobs = [dict(j, summary="NEW · " + j["summary"]) if j.get("new") else j for j in jobs]
+    return jsonify(stories=c["top"], internships=jobs)
 
 @app.post("/subscribe")
 def subscribe():

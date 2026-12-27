@@ -100,3 +100,15 @@ def test_mailer_logs_body_before_handling_http_error(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "mailer replied (HTTP 503): Apps Script quota exceeded" in output
     assert "mailer failed: HTTPError" in output
+
+def test_api_prefixes_new_internship_summary(monkeypatch):
+    c = client(monkeypatch)
+    app.cache.update(internships=[
+        {"title": "New role", "summary": "Bengaluru", "new": True},
+        {"title": "Older role", "summary": "Pune", "new": False},
+    ], at=time.time())
+
+    response = c.get("/api/top")
+    jobs = response.get_json()["internships"]
+    assert jobs[0]["summary"] == "NEW · Bengaluru"
+    assert jobs[1]["summary"] == "Pune"

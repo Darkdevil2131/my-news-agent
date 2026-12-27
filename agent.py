@@ -90,6 +90,14 @@ def posted(value):
     value = str(value)
     return time.strftime("%Y-%m-%d", time.gmtime(int(value) / 1000)) if value.isdigit() else value[:10]
 
+def is_new(date):
+    """Published today or yesterday."""
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(date)):
+        return False
+    today = time.strftime("%Y-%m-%d", time.gmtime(time.time()))
+    yesterday = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
+    return str(date) in (today, yesterday)
+
 class State(TypedDict, total=False):
     internships: list | None  # None means the feed could not be loaded
     articles: list
@@ -166,9 +174,9 @@ def board(kind, name):
     r = requests.get(url, timeout=10, headers={"User-Agent": "top5/1.0"})
     r.raise_for_status()
     if kind == "gh":
-        return [(j["title"], (j.get("location") or {}).get("name", ""), j["absolute_url"], str(j.get("updated_at", "")))
+        return [(j["title"], (j.get("location") or {}).get("name", ""), j["absolute_url"], str(j.get("updated_at", "")), str(j.get("first_published") or ""))
                 for j in r.json()["jobs"]]
-    return [(j["text"], (j.get("categories") or {}).get("location", ""), j["hostedUrl"], str(j.get("createdAt", "")))
+    return [(j["text"], (j.get("categories") or {}).get("location", ""), j["hostedUrl"], str(j.get("createdAt", "")), str(j.get("createdAt", "")))
             for j in r.json()]
 
 def internships(state):
@@ -183,14 +191,14 @@ def internships(state):
         except Exception as ex:
             print(f"job board {name} failed: {ex}", flush=True)
             continue
-        for title, place, link, when in rows:
+        for title, place, link, when, first in rows:
             if INTERN.search(title) and INDIA.search(place) and link.startswith("https://"):
                 found.append({"title": title, "link": link, "source": name.title(), "summary": place,
-                              "domain": category(title), "when": posted(when)})
+                              "domain": category(title), "when": posted(when), "new": bool(first) and is_new(posted(first))})
     if not loaded:
         return {"internships": None}
     print(f"job boards loaded: {loaded}/{len(names)}, India intern roles: {len(found)}", flush=True)
-    found.sort(key=lambda x: x["when"], reverse=True)
+    found.sort(key=lambda x: (x["new"], x["when"]), reverse=True)
     return {"internships": found[:100]}
 
 g = StateGraph(State)
