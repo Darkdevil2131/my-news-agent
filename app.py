@@ -41,8 +41,18 @@ def mailer(**data):
     try:
         data["secret"] = os.environ["MAILER_SECRET"]
         r = requests.post(os.environ["MAILER_URL"], json=data, timeout=45)
+        reply = r.text.strip()
+        if r.status_code >= 400 or reply != "ok":
+            text = reply
+            for key in ("secret", "token", "email"):
+                value = data.get(key)
+                if value:
+                    text = text.replace(str(value), "[redacted]")
+            text = re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1\s*>", " ", text)
+            text = " ".join(re.sub(r"<[^>]*>", " ", text).split())
+            print(f"mailer replied (HTTP {r.status_code}): {text[:300]}", flush=True)
         r.raise_for_status()
-        return r.text.strip()
+        return reply
     except Exception as ex:
         print(f"mailer failed: {type(ex).__name__}", flush=True)
         return "error"

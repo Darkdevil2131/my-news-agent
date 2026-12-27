@@ -64,3 +64,39 @@ def test_homepage_reports_job_board_outage(monkeypatch):
     c = client(monkeypatch)
     app.cache["internships"] = None
     assert b"job boards couldn" in c.get("/").data
+
+def test_mailer_logs_unexpected_reply_and_redacts_signup_details(monkeypatch, capsys):
+    class Response:
+        status_code = 200
+        text = "<html><body>Cannot send to person@example.com; key test-secret</body></html>"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setenv("MAILER_SECRET", "test-secret")
+    monkeypatch.setenv("MAILER_URL", "https://mailer.example/exec")
+    monkeypatch.setattr(app.requests, "post", lambda *args, **kwargs: Response())
+
+    assert app.mailer(action="subscribe", email="person@example.com") == \
+        "<html><body>Cannot send to person@example.com; key test-secret</body></html>"
+    output = capsys.readouterr().out
+    assert "Cannot send to [redacted]; key [redacted]" in output
+    assert "person@example.com" not in output
+    assert "test-secret" not in output
+
+def test_mailer_logs_body_before_handling_http_error(monkeypatch, capsys):
+    class Response:
+        status_code = 503
+        text = "Apps Script quota exceeded"
+
+        def raise_for_status(self):
+            raise app.requests.HTTPError("service unavailable")
+
+    monkeypatch.setenv("MAILER_SECRET", "test-secret")
+    monkeypatch.setenv("MAILER_URL", "https://mailer.example/exec")
+    monkeypatch.setattr(app.requests, "post", lambda *args, **kwargs: Response())
+
+    assert app.mailer(action="subscribe", email="person@example.com") == "error"
+    output = capsys.readouterr().out
+    assert "mailer replied (HTTP 503): Apps Script quota exceeded" in output
+    assert "mailer failed: HTTPError" in output

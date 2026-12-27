@@ -41,7 +41,7 @@ JUNK_RE = re.compile(r"(\d+% off|\$\d+ off|\bcoupons?\b|\bpromo codes?\b|\bgift 
                      r"\bon sale\b|\bsponsored\b|\bbest\b.*\bdeals\b|\bdeals of the (day|week)\b)", re.I)
 
 # companies' own public job boards (free, no key). Add or remove names here.
-GREENHOUSE = ["phonepe", "groww", "postman", "rubrik", "databricks", "stripe", "mongodb"]
+GREENHOUSE = ["groww", "rubrik", "databricks", "stripe", "mongodb"]
 LEVER = ["cred", "meesho", "paytm", "paytmpayments"]
 INDIA = re.compile(r"\b(india|bengaluru|bangalore|hyderabad|pune|mumbai|gurgaon|gurugram|noida|delhi|chennai|kolkata|ahmedabad|jaipur|surat|ludhiana|indore|kochi|chandigarh|coimbatore|nagpur|lucknow)\b", re.I)
 INTERN = re.compile(r"\b(intern|interns|internship|internships)\b", re.I)
@@ -60,6 +60,30 @@ CATEGORIES = {
 
 def category(title):
     return next((name for name, pattern in CATEGORIES.items() if re.search(pattern, title, re.I)), "Other")
+
+def page_image(url):
+    try:
+        with requests.get(url, timeout=6, headers={"User-Agent": "Mozilla/5.0 (top5 news)"},
+                          stream=True) as r:
+            r.raise_for_status()
+            content = bytearray()
+            for chunk in r.iter_content(chunk_size=16384):
+                if not chunk:
+                    continue
+                content.extend(chunk[:200000 - len(content)])
+                if len(content) >= 200000:
+                    break
+    except requests.RequestException as ex:
+        print(f"page image fetch failed: {type(ex).__name__}", flush=True)
+        return ""
+
+    text = bytes(content).decode("utf-8", errors="replace")
+    for tag in re.findall(r"<meta\b[^>]*>", text, re.I):
+        if re.search(r'(property|name)=["\'](og:image|twitter:image)["\']', tag, re.I):
+            match = re.search(r'content=["\'](https://[^"\']+)', tag, re.I)
+            if match:
+                return html.unescape(match.group(1))
+    return ""
 
 def posted(value):
     """Normalize Greenhouse ISO dates and Lever millisecond timestamps."""
@@ -128,6 +152,12 @@ def rank(state):
         used[a["source"]] = used.get(a["source"], 0) + 1
         if len(top) == 5:
             break
+    missing_images = [article for article in top if not article.get("image")]
+    if missing_images:
+        with ThreadPoolExecutor(max_workers=len(missing_images)) as pool:
+            images = pool.map(page_image, (article["link"] for article in missing_images))
+            for article, image_url in zip(missing_images, images):
+                article["image"] = image_url
     return {"top": top}
 
 def board(kind, name):

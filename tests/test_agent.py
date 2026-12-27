@@ -41,3 +41,22 @@ def test_posted_normalizes_job_board_timestamps():
     from agent import posted
     assert posted("2026-12-01T14:30:00Z") == "2026-12-01"
     assert posted("1796133600000") == "2026-12-01"
+
+def test_rank_fetches_open_graph_image_when_feed_has_none(monkeypatch):
+    import agent
+    monkeypatch.setattr(agent, "link_works", lambda url: True)
+
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def raise_for_status(self):
+            pass
+        def iter_content(self, chunk_size):
+            assert chunk_size == 16384
+            yield b'<meta property="og:image" content="https://images.example/story.jpg">'
+
+    monkeypatch.setattr(agent.requests, "get", lambda *args, **kwargs: Response())
+    top = agent.rank({"articles": [art("New technology story", "A")]})["top"]
+    assert top[0]["image"] == "https://images.example/story.jpg"
