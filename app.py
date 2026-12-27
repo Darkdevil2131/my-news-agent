@@ -16,7 +16,10 @@ def refresh():
         result = graph.invoke({})
         top = result["top"]
         if top:  # keep the old list if feeds are down
-            cache.update(top=top, internships=result.get("internships"), at=time.time())
+            cache.update(top=top, at=time.time())
+        jobs = result.get("internships")
+        if jobs is not None:
+            cache["internships"] = jobs
     except Exception as ex:
         print(f"refresh failed: {ex}", flush=True)
     finally:
@@ -47,16 +50,33 @@ def mailer(**data):
 def page(title, text="", token="", action=""):
     return render_template("action.html", title=title, text=text, token=token, action=action)
 
+def stamp(c):
+    return time.strftime("%d %b, %H:%M UTC", time.gmtime(c["at"])) if c["at"] else ""
+
 @app.get("/")
 def home():
     c = news()
-    updated = time.strftime("%d %b, %H:%M UTC", time.gmtime(c["at"])) if c["at"] else ""
+    jobs = None if c["internships"] is None else c["internships"][:4]
+    return render_template("index.html", stories=c.get("top"), jobs=jobs, updated=stamp(c))
+
+@app.get("/internships")
+def internships_page():
+    c = news()
     field = request.args.get("domain", "All")
     field = field if field in FIELDS else "All"
-    jobs = c["internships"]
-    if jobs is not None:
-        jobs = [j for j in jobs if field == "All" or j.get("domain") == field][:10]
-    return render_template("index.html", stories=c["top"], internships=jobs, fields=FIELDS, field=field, updated=updated)
+    every = c["internships"]
+    counts = {f: sum(f == "All" or j.get("domain") == f for j in every or []) for f in FIELDS}
+    jobs = None
+    other = False
+    if every is not None:
+        matching = [j for j in every if field == "All" or j.get("domain") == field]
+        other = field != "All" and bool(every) and not matching
+        jobs = (matching or every)[:10]
+    return render_template("internships.html", jobs=jobs, other=other, field=field, fields=FIELDS, counts=counts, updated=stamp(c))
+
+@app.get("/subscribe")
+def subscribe_page():
+    return render_template("subscribe.html", fields=FIELDS)
 
 @app.get("/api/top")
 def api_top():
@@ -116,7 +136,7 @@ def secure(r):
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["Referrer-Policy"] = "no-referrer"
-    r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'unsafe-inline'; script-src-attr 'unsafe-inline'; "
+    r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; script-src-attr 'unsafe-inline'; "
         "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
         "img-src https: data:; frame-ancestors 'none'")
     return r

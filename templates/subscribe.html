@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}Subscribe · Top Five{% endblock %}
+{% block body %}<div class="wrap"><section class="panel"><h1>Get the daily email</h1><p>Five tech stories and internships in your field, every morning. Free.</p>
+<form method="post" action="/subscribe" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Please wait…'">
+<label for="email">Email address</label><input id="email" name="email" type="email" required>
+<label for="domain">Internship field</label><select id="domain" name="domain">{% for f in fields %}<option value="{{ f }}">{{ "All fields" if f=="All" else f }}</option>{% endfor %}</select>
+<input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button>Subscribe</button></form>
+<p class="soft">We email a confirmation link first. Unsubscribe any time.</p></section></div>{% endblock %}

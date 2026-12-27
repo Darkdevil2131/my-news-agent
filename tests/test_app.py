@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 import app
 
 def client(monkeypatch):
@@ -17,3 +18,49 @@ def test_signup_validation_and_rate_limit(monkeypatch):
     assert c.post("/subscribe", data={"email": "=bad"}).status_code == 400
     codes = [c.post("/subscribe", data={"email": "a@b.com"}).status_code for _ in range(6)]
     assert codes == [200] * 5 + [429]
+
+def test_empty_field_shows_latest_openings_from_other_fields(monkeypatch):
+    c = client(monkeypatch)
+    app.cache["internships"] = [
+        {"title": "Recent Tech role", "link": "https://jobs.example/1", "source": "Acme",
+         "summary": "Bengaluru", "domain": "Tech"},
+        {"title": "Older Data role", "link": "https://jobs.example/2", "source": "Acme",
+         "summary": "Pune", "domain": "Data & AI"},
+    ]
+
+    response = c.get("/internships?domain=Design")
+    assert b"Nothing open in Design right now" in response.data
+    assert response.data.index(b"Recent Tech role") < response.data.index(b"Older Data role")
+
+def test_refresh_preserves_openings_on_feed_failure_but_clears_removed_roles(monkeypatch):
+    client(monkeypatch)
+    old_jobs = [{"title": "Still listed", "domain": "Tech"}]
+    app.cache["internships"] = old_jobs
+
+    for feed_result, expected in ((None, old_jobs), ([], [])):
+        monkeypatch.setattr(app, "graph", SimpleNamespace(invoke=lambda _: {
+            "top": [{"title": "Latest story"}], "internships": feed_result
+        }))
+        assert app.lock.acquire(blocking=False)
+        app.refresh()
+        assert app.cache["internships"] == expected
+
+def test_new_pages_render_and_filter_internships(monkeypatch):
+    c = client(monkeypatch)
+    app.cache["internships"] = [
+        {"title": "Tech intern", "link": "https://jobs.example/1", "source": "Acme",
+         "summary": "Bengaluru", "domain": "Tech"},
+        {"title": "Design intern", "link": "https://jobs.example/2", "source": "Beta",
+         "summary": "Pune", "domain": "Design"},
+    ]
+
+    assert c.get("/subscribe").status_code == 200
+    response = c.get("/internships?domain=Design")
+    assert response.status_code == 200
+    assert b"Design intern" in response.data
+    assert b"Tech intern" not in response.data
+
+def test_homepage_reports_job_board_outage(monkeypatch):
+    c = client(monkeypatch)
+    app.cache["internships"] = None
+    assert b"job boards couldn" in c.get("/").data

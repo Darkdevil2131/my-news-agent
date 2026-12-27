@@ -1,5 +1,5 @@
 const SECRET = "CHANGE_ME";                          // same as MAILER_SECRET on Render
-const APP_URL = "https://YOUR-APP.onrender.com";     // no slash at the end
+const APP_URL = "https://my-news-agent-q4js.onrender.com"; // no slash at the end
 
 function sheet() {
   const p = PropertiesService.getScriptProperties();
@@ -45,7 +45,11 @@ function doPost(e) {
     }
     const i = rows.findIndex((r, n) => n && r[2] === d.token);
     if (i < 1) return out("unknown");
-    if (d.action === "confirm") sh.getRange(i + 1, 2).setValue("active");
+    if (d.action === "confirm") {
+      sh.getRange(i + 1, 2).setValue("active");
+      if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === "welcome"))
+        ScriptApp.newTrigger("welcome").timeBased().after(60000).create();
+    }
     else if (d.action === "unsubscribe") sh.deleteRow(i + 1);
     else return out("unknown");
     return out("ok");
@@ -66,11 +70,17 @@ const emptyNote = list => list === null ? "The job boards couldn't be loaded tod
 
 // each subscriber gets up to 10 openings from the field they chose
 function pick(list, field) {
-  return list && list.filter(j => !field || field === "All" || j.domain === field).slice(0, 10);
+  if (!list) return list;
+  const matching = list.filter(j => !field || field === "All" || j.domain === field);
+  if (matching.length) return matching.slice(0, 10);
+  return list.slice(0, 5).map(j => Object.assign({}, j, {
+    summary: "Other field: " + j.domain + "; nothing open in " + field + ". " + (j.summary || "")
+  }));
 }
 
 function internText(list) {
-  const body = list && list.length ? list.map(s => s.title + " (" + s.source + ")\n" + s.link).join("\n\n") : emptyNote(list);
+  const body = list && list.length ? list.map(s => s.title + " (" + s.source + ")\n" +
+    (s.summary ? s.summary + "\n" : "") + s.link).join("\n\n") : emptyNote(list);
   return "\n\nINTERNSHIP OPENINGS IN INDIA\n" + body + "\n" + NOTE;
 }
 
@@ -131,12 +141,19 @@ function sendDaily() {
   }
 }
 
-function deliver() {
+function welcome() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "welcome").forEach(t => ScriptApp.deleteTrigger(t));
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { deliver(true); } finally { lock.releaseLock(); }
+}
+
+function deliver(onlyNew) {
   const sh = sheet(), rows = sh.getDataRange().getDisplayValues(), news = getStories(), stories = news.stories;
   for (let i = 1; i < rows.length; i++) {
     const [email, status, token, , lastSent, field] = rows[i];
     const jobs = pick(news.internships, field);
-    if (status !== "active" || lastSent === today()) continue;
+    if (status !== "active" || lastSent === today() || (onlyNew && lastSent)) continue;
     if (MailApp.getRemainingDailyQuota() < 1) break;
     const stop = APP_URL + "/unsubscribe?token=" + token;
     try {

@@ -61,6 +61,11 @@ CATEGORIES = {
 def category(title):
     return next((name for name, pattern in CATEGORIES.items() if re.search(pattern, title, re.I)), "Other")
 
+def posted(value):
+    """Normalize Greenhouse ISO dates and Lever millisecond timestamps."""
+    value = str(value)
+    return time.strftime("%Y-%m-%d", time.gmtime(int(value) / 1000)) if value.isdigit() else value[:10]
+
 class State(TypedDict, total=False):
     internships: list | None  # None means the feed could not be loaded
     articles: list
@@ -151,7 +156,7 @@ def internships(state):
         for title, place, link, when in rows:
             if INTERN.search(title) and INDIA.search(place) and link.startswith("https://"):
                 found.append({"title": title, "link": link, "source": name.title(), "summary": place,
-                              "domain": category(title), "when": when})
+                              "domain": category(title), "when": posted(when)})
     if not loaded:
         return {"internships": None}
     print(f"job boards loaded: {loaded}/{len(names)}, India intern roles: {len(found)}", flush=True)

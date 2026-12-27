@@ -36,3 +36,8 @@ def test_fields():
     from agent import category
     titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern", "Intern"]
     assert [category(t) for t in titles] == ["Data & AI", "HR", "Marketing & Content", "Tech", "Other"]
+
+def test_posted_normalizes_job_board_timestamps():
+    from agent import posted
+    assert posted("2026-12-01T14:30:00Z") == "2026-12-01"
+    assert posted("1796133600000") == "2026-12-01"
