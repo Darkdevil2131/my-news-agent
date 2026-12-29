@@ -31,10 +31,6 @@ def news():
         cache["tried"] = now
         worker = threading.Thread(target=refresh, daemon=True)
         worker.start()
-        if not cache["top"]:
-            worker.join(25)
-    elif not cache["top"] and lock.acquire(timeout=25):
-        lock.release()  # another request was already loading
     return cache
 
 def mailer(**data):

@@ -45,6 +45,48 @@ def test_refresh_preserves_openings_on_feed_failure_but_clears_removed_roles(mon
         app.refresh()
         assert app.cache["internships"] == expected
 
+def test_cold_news_requests_do_not_wait_for_background_refresh(monkeypatch):
+    class Lock:
+        def __init__(self):
+            self.calls = []
+
+        def acquire(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            return True
+
+    class Thread:
+        def __init__(self, target, daemon):
+            self.target = target
+            self.daemon = daemon
+            self.started = False
+
+        def start(self):
+            self.started = True
+
+        def join(self, timeout=None):
+            raise AssertionError("request waited for the background refresh")
+
+    lock = Lock()
+    threads = []
+
+    def make_thread(*args, **kwargs):
+        thread = Thread(*args, **kwargs)
+        threads.append(thread)
+        return thread
+
+    monkeypatch.setattr(app, "lock", lock)
+    monkeypatch.setattr(app.threading, "Thread", make_thread)
+    for key, value in {"top": [], "internships": None, "at": 0, "tried": 0}.items():
+        monkeypatch.setitem(app.cache, key, value)
+
+    client = app.app.test_client()
+    assert client.get("/").status_code == 200
+    assert client.get("/internships").status_code == 200
+
+    assert len(threads) == 1
+    assert threads[0].started
+    assert lock.calls == [((), {"blocking": False})]
+
 def test_new_pages_render_and_filter_internships(monkeypatch):
     c = client(monkeypatch)
     app.cache["internships"] = [
