@@ -6,20 +6,23 @@ FIELDS = ["All", *CATEGORIES, "Other"]
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 4096
-cache = {"top": [], "internships": None, "at": 0, "tried": 0}
+cache = {"top": [], "internships": None, "at": 0, "tried": 0, "refreshed_at": 0}
 lock = threading.Lock()
 hits = {}
 EMAIL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,}$")
 
+def update_cache():
+    result = graph.invoke({})
+    now = time.time()
+    top = result["top"]
+    if top:  # keep the old list if feeds are down
+        cache.update(top=top, at=now)
+    cache["internships"] = result.get("internships")
+    cache["refreshed_at"] = now
+
 def refresh():
     try:
-        result = graph.invoke({})
-        top = result["top"]
-        if top:  # keep the old list if feeds are down
-            cache.update(top=top, at=time.time())
-        jobs = result.get("internships")
-        if jobs is not None:
-            cache["internships"] = jobs
+        update_cache()
     except Exception as ex:
         print(f"refresh failed: {ex}", flush=True)
     finally:
@@ -27,7 +30,7 @@ def refresh():
 
 def news():
     now = time.time()
-    if now - cache["at"] > 1800 and now - cache["tried"] > 60 and lock.acquire(blocking=False):
+    if now - cache["refreshed_at"] > 1800 and now - cache["tried"] > 60 and lock.acquire(blocking=False):
         cache["tried"] = now
         worker = threading.Thread(target=refresh, daemon=True)
         worker.start()
@@ -73,12 +76,10 @@ def internships_page():
     every = c["internships"]
     counts = {f: sum(f == "All" or j.get("domain") == f for j in every or []) for f in FIELDS}
     jobs = None
-    other = False
     if every is not None:
         matching = [j for j in every if field == "All" or j.get("domain") == field]
-        other = field != "All" and bool(every) and not matching
-        jobs = (matching or every)[:10]
-    return render_template("internships.html", jobs=jobs, other=other, field=field, fields=FIELDS, counts=counts, updated=stamp(c))
+        jobs = matching[:12]
+    return render_template("internships.html", jobs=jobs, field=field, fields=FIELDS, counts=counts, updated=stamp(c))
 
 @app.get("/subscribe")
 def subscribe_page():
@@ -86,7 +87,18 @@ def subscribe_page():
 
 @app.get("/api/top")
 def api_top():
-    c = news()
+    if time.time() - cache["refreshed_at"] > 1800:
+        if not lock.acquire(timeout=110):
+            return jsonify(error="news refresh is still running"), 503
+        try:
+            if time.time() - cache["refreshed_at"] > 1800:
+                update_cache()
+        except Exception as ex:
+            print(f"scheduled refresh failed: {ex}", flush=True)
+            return jsonify(error="news refresh failed"), 503
+        finally:
+            lock.release()
+    c = cache
     if not c["top"] or time.time() - c["at"] > 6 * 3600:
         return jsonify(error="no fresh news"), 503
     jobs = c["internships"]

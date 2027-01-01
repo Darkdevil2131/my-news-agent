@@ -13,15 +13,32 @@ def test_filters_junk_and_boosts_topics(monkeypatch):
 
 def test_only_india_intern_roles_and_honest_failure(monkeypatch):
     import agent
-    job = lambda title, place: {"title": title, "location": {"name": place}, "absolute_url": "https://j.example/1", "updated_at": "2026-12-01"}
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    recent = now.isoformat()
+    old = (now - timedelta(days=8)).isoformat()
+    job = lambda title, place, date=recent, updated=recent, link="https://careers.acme.com/jobs/1": {
+        "title": title, "location": {"name": place},
+        "absolute_url": link,
+        "first_published": date, "updated_at": updated,
+    }
     class R:
+        def __init__(self, url):
+            self.url = url
+            self.status_code = 404 if url.endswith("/dead") else 200
+
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
         def raise_for_status(self): pass
         def json(self):
-            return {"jobs": [job("Software Engineer Intern", "Bengaluru, India"), job("Software Intern", "Dublin"),
-                             job("Internal Auditor", "Pune"), job("Senior Engineer", "Pune")]}
+            return {"jobs": [job("Software Engineer Intern", "Bengaluru, India"),
+                             job("Software Intern", "Dublin"), job("Internal Auditor", "Pune"),
+                             job("Senior Engineer", "Pune"), job("Finance Intern", "Mumbai", old, old),
+                             job("Design Intern", "Pune", link="https://careers.acme.com/jobs/dead")]}
     monkeypatch.setattr(agent, "GREENHOUSE", ["acme"])
     monkeypatch.setattr(agent, "LEVER", [])
-    monkeypatch.setattr(agent.requests, "get", lambda *a, **k: R())
+    monkeypatch.setattr(agent, "ASHBY", [])
+    monkeypatch.setattr(agent.requests, "get", lambda url, *a, **k: R(url))
     assert [i["title"] for i in agent.internships({})["internships"]] == ["Software Engineer Intern"]
     def down(*a, **k): raise OSError("down")
     monkeypatch.setattr(agent.requests, "get", down)
@@ -34,13 +51,58 @@ def test_only_publisher_domains():
 
 def test_fields():
     from agent import category
-    titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern", "Intern"]
-    assert [category(t) for t in titles] == ["Data & AI", "HR", "Marketing & Content", "Tech", "Other"]
+    titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern",
+              "Research Analyst Intern", "Clinical Research Intern", "Intern"]
+    assert [category(t) for t in titles] == [
+        "Data & AI", "HR", "Marketing & Content", "Tech", "Research",
+        "Healthcare & Life Sciences", "Other",
+    ]
 
 def test_posted_normalizes_job_board_timestamps():
     from agent import posted
     assert posted("2026-12-01T14:30:00Z") == "2026-12-01"
     assert posted("1796133600000") == "2026-12-01"
+
+
+def test_internship_freshness_is_seven_days_and_excludes_future(monkeypatch):
+    import agent
+    from datetime import datetime, timezone
+    now = datetime(2026, 12, 1, 18, 0, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(agent.time, "time", lambda: now)
+    assert agent.is_recent("2026-11-24T18:00:00Z")
+    assert not agent.is_recent("2026-11-24T17:59:59Z")
+    assert not agent.is_recent("2026-12-01T18:00:01Z")
+
+
+def test_ashby_only_includes_india_eligible_recent_roles(monkeypatch):
+    import agent
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    recent = now.isoformat()
+    old = (now - timedelta(days=8)).isoformat()
+
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"jobs": [
+                {"title": "Finance Intern", "location": "Remote",
+                 "address": {"postalAddress": {"addressCountry": "India"}},
+                 "publishedAt": recent, "jobUrl": "https://jobs.ashbyhq.com/sarvam/1"},
+                {"title": "Design Intern", "location": "Remote",
+                 "address": {"postalAddress": {"addressCountry": "USA"}},
+                 "publishedAt": recent, "jobUrl": "https://jobs.ashbyhq.com/sarvam/2"},
+                {"title": "Marketing Intern", "location": "Bengaluru",
+                 "publishedAt": old, "jobUrl": "https://jobs.ashbyhq.com/sarvam/3"},
+            ]}
+
+    monkeypatch.setattr(agent, "GREENHOUSE", [])
+    monkeypatch.setattr(agent, "LEVER", [])
+    monkeypatch.setattr(agent, "ASHBY", ["sarvam"])
+    monkeypatch.setattr(agent.requests, "get", lambda *args, **kwargs: Response())
+    monkeypatch.setattr(agent, "internship_link_works", lambda url: True)
+    result = agent.internships({})["internships"]
+    assert [job["title"] for job in result] == ["Finance Intern"]
+
 
 def test_rank_fetches_open_graph_image_when_feed_has_none(monkeypatch):
     import agent
@@ -60,13 +122,3 @@ def test_rank_fetches_open_graph_image_when_feed_has_none(monkeypatch):
     monkeypatch.setattr(agent.requests, "get", lambda *args, **kwargs: Response())
     top = agent.rank({"articles": [art("New technology story", "A")]})["top"]
     assert top[0]["image"] == "https://images.example/story.jpg"
-
-def test_is_new_only_marks_today_or_yesterday(monkeypatch):
-    import agent
-    monkeypatch.setattr(agent.time, "time", lambda: 1796133600)
-    today = "2026-12-01"
-    yesterday = "2026-11-30"
-    assert agent.is_new(today)
-    assert agent.is_new(yesterday)
-    assert not agent.is_new("2026-11-29")
-    assert not agent.is_new("")

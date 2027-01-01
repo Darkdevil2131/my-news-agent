@@ -4,7 +4,8 @@ import app
 
 def client(monkeypatch):
     monkeypatch.setattr(app, "mailer", lambda **d: "ok")
-    app.cache.update(top=[{"title": "<script>x</script>", "link": "https://a.example", "summary": "s", "source": "X"}], at=time.time())
+    app.cache.update(top=[{"title": "<script>x</script>", "link": "https://a.example", "summary": "s", "source": "X"}],
+                     at=time.time(), refreshed_at=time.time())
     app.hits.clear()
     return app.app.test_client()
 
@@ -19,7 +20,7 @@ def test_signup_validation_and_rate_limit(monkeypatch):
     codes = [c.post("/subscribe", data={"email": "a@b.com"}).status_code for _ in range(6)]
     assert codes == [200] * 5 + [429]
 
-def test_empty_field_shows_latest_openings_from_other_fields(monkeypatch):
+def test_empty_field_does_not_show_openings_from_other_fields(monkeypatch):
     c = client(monkeypatch)
     app.cache["internships"] = [
         {"title": "Recent Tech role", "link": "https://jobs.example/1", "source": "Acme",
@@ -29,15 +30,16 @@ def test_empty_field_shows_latest_openings_from_other_fields(monkeypatch):
     ]
 
     response = c.get("/internships?domain=Design")
-    assert b"Nothing open in Design right now" in response.data
-    assert response.data.index(b"Recent Tech role") < response.data.index(b"Older Data role")
+    assert b"No verified internship in this field" in response.data
+    assert b"Recent Tech role" not in response.data
+    assert b"Older Data role" not in response.data
 
-def test_refresh_preserves_openings_on_feed_failure_but_clears_removed_roles(monkeypatch):
+def test_refresh_does_not_keep_stale_openings_on_feed_failure_or_empty_result(monkeypatch):
     client(monkeypatch)
     old_jobs = [{"title": "Still listed", "domain": "Tech"}]
     app.cache["internships"] = old_jobs
 
-    for feed_result, expected in ((None, old_jobs), ([], [])):
+    for feed_result, expected in ((None, None), ([], [])):
         monkeypatch.setattr(app, "graph", SimpleNamespace(invoke=lambda _: {
             "top": [{"title": "Latest story"}], "internships": feed_result
         }))
@@ -76,7 +78,7 @@ def test_cold_news_requests_do_not_wait_for_background_refresh(monkeypatch):
 
     monkeypatch.setattr(app, "lock", lock)
     monkeypatch.setattr(app.threading, "Thread", make_thread)
-    for key, value in {"top": [], "internships": None, "at": 0, "tried": 0}.items():
+    for key, value in {"top": [], "internships": None, "at": 0, "tried": 0, "refreshed_at": 0}.items():
         monkeypatch.setitem(app.cache, key, value)
 
     client = app.app.test_client()
@@ -154,3 +156,35 @@ def test_api_prefixes_new_internship_summary(monkeypatch):
     jobs = response.get_json()["internships"]
     assert jobs[0]["summary"] == "NEW · Bengaluru"
     assert jobs[1]["summary"] == "Pune"
+
+
+def test_news_api_refreshes_itself_when_cache_is_stale(monkeypatch):
+    c = client(monkeypatch)
+    calls = []
+    fresh = [{"title": "Fresh internship", "summary": "Bengaluru", "new": True}]
+    monkeypatch.setattr(app, "graph", SimpleNamespace(invoke=lambda _: calls.append(True) or {
+        "top": [{"title": "Fresh story"}], "internships": fresh
+    }))
+    app.cache["refreshed_at"] = 0
+
+    response = c.get("/api/top")
+
+    assert response.status_code == 200
+    assert response.get_json()["internships"] == [dict(fresh[0], summary="NEW · Bengaluru")]
+    assert calls == [True]
+    assert app.cache["refreshed_at"] > 0
+
+
+def test_internship_page_limits_results_to_twelve(monkeypatch):
+    c = client(monkeypatch)
+    app.cache["internships"] = [
+        {"title": f"Internship {i}", "link": f"https://jobs.example/{i}", "source": "Acme",
+         "summary": "Bengaluru", "domain": "Tech"}
+        for i in range(15)
+    ]
+
+    response = c.get("/internships")
+
+    assert response.status_code == 200
+    assert b"Internship 11" in response.data
+    assert b"Internship 12" not in response.data

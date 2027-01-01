@@ -1,5 +1,6 @@
 const SECRET = "CHANGE_ME";                          // same as MAILER_SECRET on Render
 const APP_URL = "https://my-news-agent-q4js.onrender.com"; // no slash at the end
+const TIME_ZONE = "Asia/Kolkata";
 
 function sheet() {
   const p = PropertiesService.getScriptProperties();
@@ -13,7 +14,7 @@ function sheet() {
   return SpreadsheetApp.openById(id).getSheets()[0];
 }
 const out = t => ContentService.createTextOutput(t);
-const today = () => Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+const today = () => Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
 
 function doPost(e) {
   const d = JSON.parse(e.postData.contents);
@@ -66,27 +67,25 @@ function shell(inner) {
 }
 
 const NOTE = "From company job boards. Check eligibility on the apply page, and never pay to apply.";
-const emptyNote = list => list === null ? "The job boards couldn't be loaded today." : "No matching India intern openings on the tracked company boards today.";
+const emptyNote = list => list === null ? "The job boards couldn't be loaded today." : "No matching verified India internship openings posted or updated in the last 7 days.";
 
-// each subscriber gets up to 10 openings from the field they chose
+// each subscriber gets up to 12 openings from the field they chose
 function pick(list, field) {
   if (!list) return list;
-  const matching = list.filter(j => !field || field === "All" || j.domain === field);
-  if (matching.length) return matching.slice(0, 10);
-  return list.slice(0, 5).map(j => Object.assign({}, j, {
-    summary: "Other field: " + j.domain + "; nothing open in " + field + ". " + (j.summary || "")
-  }));
+  return list.filter(j => !field || field === "All" || j.domain === field).slice(0, 12);
 }
 
 function internText(list) {
   const body = list && list.length ? list.map(s => s.title + " (" + s.source + ")\n" +
-    (s.summary ? s.summary + "\n" : "") + s.link).join("\n\n") : emptyNote(list);
+    (s.summary ? s.summary + "\n" : "") + (s.when ? "Posted/updated: " + s.when + "\n" : "") +
+    s.link).join("\n\n") : emptyNote(list);
   return "\n\nINTERNSHIP OPENINGS IN INDIA\n" + body + "\n" + NOTE;
 }
 
 function internHtml(list) {
   const body = list && list.length ? "<ul>" + list.map(s => '<li style="margin-bottom:12px"><a href="' + esc(s.link) + '">' +
-    esc(s.title) + "</a><br><small>" + esc(s.source) + " · " + esc(s.summary) + "</small></li>").join("") + "</ul>"
+    esc(s.title) + "</a><br><small>" + esc(s.source) + " · " + esc(s.summary) +
+    (s.when ? " · posted/updated " + esc(s.when) : "") + "</small></li>").join("") + "</ul>"
     : "<p>" + emptyNote(list) + "</p>";
   return "<h3>Internship openings in India</h3>" + body + "<p><small>" + NOTE + "</small></p>";
 }
@@ -175,14 +174,16 @@ function setup() {
   const i = sh.getDataRange().getDisplayValues().findIndex((r, n) => n && r[0] === me);
   if (i < 0) sh.appendRow([me, "active", Utilities.getUuid(), "'" + today(), ""]);
   else sh.getRange(i + 1, 2).setValue("active");
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger("sendDaily").timeBased().everyDays(1).atHour(8).create();
-  ScriptApp.newTrigger("sendDaily").timeBased().everyDays(1).atHour(10).create(); // retry; nobody gets two
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === "sendDaily")
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("sendDaily").timeBased().everyDays(1).atHour(7).nearMinute(0).inTimezone(TIME_ZONE).create();
+  ScriptApp.newTrigger("sendDaily").timeBased().everyDays(1).atHour(8).nearMinute(0).inTimezone(TIME_ZONE).create();
 }
 
 // Run this if something is wrong, then read the log. Prints no addresses or secrets.
 function diagnose() {
-  console.log("APP_URL: " + APP_URL + " | secret changed: " + (SECRET !== "CHANGE_ME"));
+  console.log("APP_URL: " + APP_URL + " | timezone: " + TIME_ZONE + " | secret changed: " + (SECRET !== "CHANGE_ME"));
   ["/health", "/api/top"].forEach(path => {
     try {
       const r = UrlFetchApp.fetch(APP_URL + path, {muteHttpExceptions: true});

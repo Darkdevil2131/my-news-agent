@@ -1,3 +1,3 @@
 <article class="card job" data-q="{{ (j.title ~ ' ' ~ j.source ~ ' ' ~ j.summary)|lower }}"><span class="tag">{% if j.new %}<b class="new">NEW</b> {% endif %}{{ j.domain }}</span><h3>{{ j.title }}</h3>
-<div>{{ j.source }}</div><div class="soft">{{ j.summary }}{% if j.when %} · updated {{ j.when }}{% endif %}</div>
+<div>{{ j.source }}</div><div class="soft">{{ j.summary }}{% if j.when %} · posted/updated {{ j.when }}{% endif %}</div>
 <a class="btn ghost" href="{{ j.link }}" target="_blank" rel="noopener">View and apply</a></article>
