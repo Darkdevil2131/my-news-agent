@@ -1,7 +1,7 @@
 """LangGraph pipeline: fetch free RSS feeds, rank, keep 5. No API keys."""
 import calendar, datetime as dt, html, os, re, time
 from typing import TypedDict
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse
 from concurrent.futures import ThreadPoolExecutor
 import feedparser, requests
 from langgraph.graph import StateGraph, START, END
@@ -21,6 +21,18 @@ TRUSTED = ("thehindu.com", "indianexpress.com", "indiatimes.com", "hindustantime
 def on_domain(url, domains):
     host = urlparse(url or "").hostname or ""
     return any(host == d or host.endswith("." + d) for d in domains)
+
+def optimize_story_image(url):
+    parsed = urlparse(html.unescape(url or ""))
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "platform.theverge.com"
+        or not parsed.path.startswith("/wp-content/uploads/")
+    ):
+        return url
+    query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True) if key != "w"]
+    query.append(("w", "1200"))
+    return parsed._replace(query=urlencode(query)).geturl()
 
 def link_works(url):
     """Drop only links that are clearly dead; some publishers block bots with 403."""
@@ -97,7 +109,7 @@ def page_image(url):
         if re.search(r'(property|name)=["\'](og:image|twitter:image)["\']', tag, re.I):
             match = re.search(r'content=["\'](https://[^"\']+)', tag, re.I)
             if match:
-                return html.unescape(match.group(1))
+                return optimize_story_image(match.group(1))
     return ""
 
 def posted(value):
@@ -151,7 +163,7 @@ def image(e):
     urls += [x.get("href", "") for x in e.get("enclosures", []) if x.get("type", "").startswith("image")]
     body = e.get("summary", "") + "".join(c.get("value", "") for c in e.get("content", []))
     urls += re.findall(r'<img[^>]+src="([^"]+)"', body)
-    return next((html.unescape(u) for u in urls if u.startswith("https://")), "")
+    return next((optimize_story_image(u) for u in urls if u.startswith("https://")), "")
 
 def fetch(state):
     out, now = [], time.time()

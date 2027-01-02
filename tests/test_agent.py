@@ -78,6 +78,17 @@ def test_only_publisher_domains():
     assert on_domain("https://www.bbc.com/news/x", ("bbc.com",))
     assert not on_domain("https://bbc.com.evil.example/x", ("bbc.com",))
 
+def test_verge_story_images_are_resized_without_changing_other_publishers():
+    from urllib.parse import parse_qs, urlparse
+    from agent import image
+    original = "https://platform.theverge.com/wp-content/uploads/2027/story.jpg?quality=90&w=400"
+
+    resized = image({"media_content": [{"url": original}]})
+
+    assert parse_qs(urlparse(resized).query) == {"quality": ["90"], "w": ["1200"]}
+    other = "https://images.example/story.jpg"
+    assert image({"media_content": [{"url": other}]}) == other
+
 def test_fields():
     from agent import category
     titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern",
