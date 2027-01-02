@@ -139,6 +139,19 @@ def test_homepage_reports_and_polls_initial_refresh(monkeypatch):
     assert b"couldn\xe2\x80\x99t be loaded" not in response.data
     assert b"fetch('/api/top'" in response.data
 
+def test_homepage_defers_story_photos_until_near_viewport(monkeypatch):
+    c = client(monkeypatch)
+    app.cache["top"] = [{
+        "title": "Story with photo", "link": "https://publisher.example/story",
+        "summary": "Summary", "source": "Publisher", "image": "https://images.example/story.jpg",
+    }]
+
+    response = c.get("/")
+
+    assert response.status_code == 200
+    assert b'data-src="https://images.example/story.jpg"' in response.data
+    assert b'rootMargin:\'0px\'' in response.data
+
 def test_mailer_logs_unexpected_reply_and_redacts_signup_details(monkeypatch, capsys):
     class Response:
         status_code = 200

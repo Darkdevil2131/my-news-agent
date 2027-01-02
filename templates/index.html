@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block css %}.hero{position:relative;height:100vh;min-height:720px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#000}
-.hero-bg{position:absolute;inset:-8%;background:radial-gradient(ellipse at center,#8b454566 0%,#141414cc 60%,#000000f2 100%);will-change:transform}
+.hero-bg{position:absolute;inset:-8%;background:radial-gradient(ellipse at center,#8b454566 0%,#141414cc 60%,#000000f2 100%)}
 .book-scene{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;perspective:1000px;pointer-events:none}
 .book-stack{position:relative;width:clamp(150px,24vw,310px);aspect-ratio:.74;transform:translateX(45%) rotateY(-24deg) rotateZ(7deg);transform-style:preserve-3d;opacity:.5}
 .book-page,.book-cover{position:absolute;inset:0;border:1px solid #ffffff44;background:linear-gradient(90deg,#27272a,#18181b 12%,#18181b 100%);box-shadow:0 20px 50px #0008;animation:page-in .85s var(--ease) both;animation-delay:var(--delay,450ms)}
@@ -17,7 +17,7 @@
 @keyframes hero-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
 .work{background:#fff;color:#000;padding:96px 0}.stories{display:grid;grid-template-columns:1fr 1fr;gap:32px}
 .story{position:relative;aspect-ratio:16/10;overflow:hidden;background:#18181b;color:#fff;display:flex;align-items:flex-end}.story:first-child{grid-column:1/-1;aspect-ratio:21/9}
-.story img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}.story:hover img{transform:scale(1.05)}
+.story img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .story .info{position:relative;width:100%;padding:32px;background:linear-gradient(transparent,#000e 45%)}.story h3{font-size:clamp(1.4rem,2.6vw,2.6rem)}.story a{text-decoration:none}.story a:after{content:"";position:absolute;inset:0}
 .story.no-image,.story:first-child.no-image{aspect-ratio:auto;min-height:240px}
 .go{position:absolute;top:20px;right:20px;width:52px;height:52px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;opacity:0;transition:opacity .3s}.story:hover .go,.story:focus-within .go{opacity:1}
@@ -34,17 +34,20 @@
 <p class="intro">Five stories from named publishers and internship openings across India, sent to your inbox each morning.</p>
 <div class="hero-actions"><a class="btn" href="/subscribe">Get the daily email</a> <a class="btn ghost" href="/internships">Internships</a></div></section>
 <section class="work"><div class="wrap"><h2>TODAY’S <em>Stories</em></h2>
-{% if stories %}<div class="stories">{% for s in stories %}<article class="story{% if not s.image %} no-image{% endif %}">{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
+{% if stories %}<div class="stories">{% for s in stories %}<article class="story{% if not s.image %} no-image{% endif %}">{% if s.image %}<img data-src="{{ s.image }}" alt="" decoding="async" fetchpriority="low" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
 <span class="go" aria-hidden="true">↗</span><div class="info"><span class="mono">{{ s.source }}</span><h3><a href="{{ s.link }}" target="_blank" rel="noopener">{{ s.title }}</a></h3></div></article>{% endfor %}</div>
 <p class="soft">Updated {{ updated }}</p>{% elif refreshing %}<p class="soft" data-refreshing>Fetching the latest stories from publishers…</p>{% else %}<p>Stories couldn’t be loaded. Refresh in a minute.</p>{% endif %}</div></section>
 <section class="say"><p>Less noise. <em>Only what’s worth your morning.</em></p><i></i></section>
 {% if jobs is none %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2>{% if refreshing %}<p class="soft" data-refreshing>Checking company career boards…</p>{% else %}<p>The job boards couldn’t be loaded. Refresh in a little while.</p>{% endif %}</div>
 {% elif jobs %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2><div class="jobs">{% for j in jobs %}{% include "_job.html" %}{% endfor %}</div><p><a href="/internships">See all openings ↗</a></p></div>{% endif %}
 <script>
-(function(){var bg=document.getElementById('hero-bg'),title=document.getElementById('hero-title'),say=document.querySelector('.say');
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-if(window.IntersectionObserver&&say){document.body.classList.add('js');new IntersectionObserver(function(entries){if(entries[0].isIntersecting)say.classList.add('in')},{threshold:.25}).observe(say)}
-var frame=0;addEventListener('scroll',function(){if(frame)return;frame=requestAnimationFrame(function(){frame=0;var k=Math.min(1,scrollY/innerHeight);bg.style.transform='scale('+(1+.12*k)+')';title.style.transform='translateY('+(18*k)+'px) scale('+(1-.06*k)+')'})},{passive:true})})();
+(function(){var say=document.querySelector('.say'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(!reduced&&window.IntersectionObserver&&say){document.body.classList.add('js');new IntersectionObserver(function(entries){if(entries[0].isIntersecting)say.classList.add('in')},{threshold:.25}).observe(say)}
+var images=document.querySelectorAll('.story img[data-src]');if(!images.length)return;
+function load(image){image.src=image.dataset.src;image.removeAttribute('data-src')}
+if(!window.IntersectionObserver){images.forEach(load);return}
+var observer=new IntersectionObserver(function(entries){entries.forEach(function(entry){if(entry.isIntersecting){load(entry.target);observer.unobserve(entry.target)}})},{rootMargin:'0px'});
+images.forEach(function(image){observer.observe(image)})})();
 </script>
 {% if refreshing %}<script>
 (function(){var attempts=0,maxAttempts=18;

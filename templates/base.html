@@ -21,8 +21,8 @@ footer{background:#fafafa;color:#000;padding:80px 0 32px;margin-top:96px}footer 
 footer .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding-top:40px}footer .cols a{display:block}footer .cols a:hover{text-decoration:underline wavy}footer .cols div:last-child{text-align:right;align-self:end}
 .new{background:#e5e5e5;color:#000;padding:2px 7px;font-weight:500}
 .panel h1,.panel h2{font-size:clamp(2rem,4vw,3rem);margin:0 0 16px}.btn,button{text-align:center;transition:translate .25s var(--ease),background .25s,color .25s}.btn:hover{background:#fff}.ghost:hover{color:#000}
-.card{position:relative;transition:transform .25s var(--ease)}.card:after,.story:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(320px circle at var(--x,50%) var(--y,50%),#ffffff24,transparent 70%)}.card:hover:after,.story:hover:after{opacity:1}
-.mouse-bubble{position:fixed;left:0;top:0;width:36px;height:36px;margin:-18px;border:1px solid #fff;border-radius:50%!important;pointer-events:none;z-index:70;mix-blend-mode:difference;opacity:0;transition:width .25s,height .25s,margin .25s,background .25s,opacity .2s}.mouse-bubble.big{width:68px;height:68px;margin:-34px;background:#ffffff14}
+.card{position:relative}
+.mouse-bubble{position:fixed;left:0;top:0;width:36px;height:36px;margin:-18px;border:1px solid #fff;border-radius:50%!important;box-shadow:0 0 0 1px #000;pointer-events:none;z-index:70;opacity:0;transition:width .15s,height .15s,margin .15s,opacity .15s}.mouse-bubble.big{width:64px;height:64px;margin:-32px}
 {% block css %}{% endblock %}
 @media(max-width:720px){nav{gap:18px;font-size:1rem}footer .cols{grid-template-columns:1fr}footer .cols div:last-child{text-align:left}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -34,18 +34,10 @@ footer .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding-t
 <div><a href="/">News</a><a href="/internships">Internships</a><a href="/privacy">Privacy</a></div><div><h3>Five stories. Every morning.</h3><a href="/subscribe">Subscribe by email</a></div><div>Every story and opening links to its source.</div></div></div></footer><script>
 (function(){if(!matchMedia('(pointer:fine)').matches||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
 var bubble=document.createElement('div');bubble.className='mouse-bubble';document.body.appendChild(bubble);
-var x=-40,y=-40,px=-40,py=-40,frame=0,target=null,held=null;
-function restore(){if(held){held.style.transform='';held.style.translate='';held.style.removeProperty('--x');held.style.removeProperty('--y');held=null}}
-function move(){frame=0;px+=(x-px)*.2;py+=(y-py)*.2;bubble.style.transform='translate('+px+'px,'+py+'px)';
-if(target!==held){restore();held=target}
-if(held){var r=held.getBoundingClientRect(),rx=(x-r.left)/r.width,ry=(y-r.top)/r.height;
-held.style.setProperty('--x',rx*100+'%');held.style.setProperty('--y',ry*100+'%');
-if(held.matches('.card,.story'))held.style.transform='perspective(900px) rotateX('+(0.5-ry)*6+'deg) rotateY('+(rx-0.5)*6+'deg)';
-else if(held.matches('.btn,button'))held.style.translate=(rx-0.5)*10+'px '+(ry-0.5)*8+'px'}
-if(Math.abs(x-px)>.5||Math.abs(y-py)>.5)frame=requestAnimationFrame(move)}
-function schedule(){if(!frame)frame=requestAnimationFrame(move)}
+var x=0,y=0,frame=0;
+function draw(){frame=0;bubble.style.transform='translate('+x+'px,'+y+'px)'}
 addEventListener('pointermove',function(e){if(e.pointerType!=='mouse'&&e.pointerType!=='pen')return;
-x=e.clientX;y=e.clientY;target=e.target.closest('.card,.story')||e.target.closest('a,button');
-bubble.classList.toggle('big',!!target);bubble.style.opacity='1';schedule()});
-document.documentElement.addEventListener('pointerleave',function(){target=null;bubble.classList.remove('big');bubble.style.opacity='0';x=y=-40;schedule()})})();
+x=e.clientX;y=e.clientY;bubble.classList.toggle('big',!!e.target.closest('.card,.story,a,button'));
+bubble.style.opacity='1';if(!frame)frame=requestAnimationFrame(draw)},{passive:true});
+document.documentElement.addEventListener('pointerleave',function(){bubble.style.opacity='0';bubble.classList.remove('big')})})();
 </script></body></html>
