@@ -158,19 +158,35 @@ def test_api_prefixes_new_internship_summary(monkeypatch):
     assert jobs[1]["summary"] == "Pune"
 
 
-def test_news_api_refreshes_itself_when_cache_is_stale(monkeypatch):
+def test_news_api_schedules_stale_refresh_without_blocking(monkeypatch):
     c = client(monkeypatch)
     calls = []
+    workers = []
     fresh = [{"title": "Fresh internship", "summary": "Bengaluru", "new": True}]
     monkeypatch.setattr(app, "graph", SimpleNamespace(invoke=lambda _: calls.append(True) or {
         "top": [{"title": "Fresh story"}], "internships": fresh
     }))
-    app.cache["refreshed_at"] = 0
+    app.cache.update(refreshed_at=0, tried=0)
 
+    class Thread:
+        def __init__(self, target, daemon):
+            self.target = target
+            self.daemon = daemon
+            workers.append(self)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(app.threading, "Thread", Thread)
     response = c.get("/api/top")
 
-    assert response.status_code == 200
-    assert response.get_json()["internships"] == [dict(fresh[0], summary="NEW · Bengaluru")]
+    assert response.status_code == 503
+    assert calls == []
+    assert len(workers) == 1
+    workers[0].target()
+    updated = c.get("/api/top")
+    assert updated.status_code == 200
+    assert updated.get_json()["internships"] == [dict(fresh[0], summary="NEW · Bengaluru")]
     assert calls == [True]
     assert app.cache["refreshed_at"] > 0
 

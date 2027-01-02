@@ -11,6 +11,35 @@ def test_filters_junk_and_boosts_topics(monkeypatch):
                              art("New AI chip announced", "C", pos=5)]})["top"]
     assert [a["title"] for a in top] == ["New AI chip announced", "A quiet gadget update"]
 
+def test_rank_checks_candidate_links_concurrently_and_keeps_stories_distinct(monkeypatch):
+    import agent
+    from threading import Lock
+
+    active, maximum = 0, 0
+    guard = Lock()
+
+    def link_works(url):
+        nonlocal active, maximum
+        with guard:
+            active += 1
+            maximum = max(maximum, active)
+        time.sleep(.02)
+        with guard:
+            active -= 1
+        return True
+
+    monkeypatch.setattr(agent, "link_works", link_works)
+    top = rank({"articles": [
+        art("AI startup announces new model", "A"),
+        art("AI startup announces new model today", "B"),
+        art("New chip manufacturing expands", "C"),
+        art("Security researchers disclose breach", "D"),
+    ]})["top"]
+
+    assert maximum > 1
+    assert len(top) == 3
+    assert len([article for article in top if article["title"].startswith("AI startup announces new model")]) == 1
+
 def test_only_india_intern_roles_and_honest_failure(monkeypatch):
     import agent
     from datetime import datetime, timedelta, timezone

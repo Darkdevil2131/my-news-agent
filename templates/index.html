@@ -24,9 +24,12 @@
 <section class="say" id="say"><p>Less noise. <em>Only what’s worth your morning.</em></p><i></i></section>
 {% if jobs is none %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2><p>The job boards couldn’t be loaded. Refresh in a little while.</p></div>
 {% elif jobs %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2><div class="jobs">{% for j in jobs %}{% include "_job.html" %}{% endfor %}</div><p><a href="/internships">See all openings ↗</a></p></div>{% endif %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
 <script>
-(function(){var c=document.getElementById('scene');if(!window.THREE)return;var R;try{R=new THREE.WebGLRenderer({canvas:c,antialias:true,alpha:true})}catch(e){c.remove();return}
+(function(){var c=document.getElementById('scene');
+if(!c||matchMedia('(prefers-reduced-motion: reduce)').matches||matchMedia('(pointer: coarse)').matches||
+   (navigator.connection&&navigator.connection.saveData)||!window.IntersectionObserver){if(c)c.remove();return}
+var visible=false,loaded=false,frame=0;
+function initialize(){if(!window.THREE){c.remove();return}var R;try{R=new THREE.WebGLRenderer({canvas:c,antialias:false,alpha:true})}catch(e){c.remove();return}
 var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,50);cam.position.z=9;var g=new THREE.Group();sc.add(g);
 sc.add(new THREE.HemisphereLight(0xffffff,0x6f807a,.9));var d=new THREE.DirectionalLight(0xffffff,.25);d.position.set(3,4,5);sc.add(d);
 function paper(front){var k=document.createElement('canvas');k.width=512;k.height=680;var x=k.getContext('2d');x.fillStyle='#18181b';x.fillRect(0,0,512,680);
@@ -35,11 +38,21 @@ for(var y=380;y<640;y+=26){x.fillRect(40,y,200,9);x.fillRect(272,y,y%78?200:140,
 var side=new THREE.MeshLambertMaterial({color:0x3f3f46}),pages=[];
 for(var i=0;i<5;i++){var f=new THREE.MeshLambertMaterial({map:paper(i==4)});var m=new THREE.Mesh(new THREE.BoxGeometry(2.6,3.45,.04),[side,side,side,side,f,side]);g.add(m);pages.push(m)}
 var mx=0,my=0;addEventListener('pointermove',function(e){mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
-function size(){R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(c.clientWidth,c.clientHeight,false);cam.aspect=c.clientWidth/c.clientHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
-var still=matchMedia('(prefers-reduced-motion: reduce)').matches,start=null;
-(function loop(now){requestAnimationFrame(loop);now=now||0;if(start===null&&now)start=now;var t=still?0:now/1000,open=still?1:Math.min(1,(now-(start||now))/1600),e=1-Math.pow(1-open,3);
+function size(){R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.setSize(c.clientWidth,c.clientHeight,false);cam.aspect=c.clientWidth/c.clientHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+var started=null;
+function loop(now){frame=0;if(!visible)return;if(started===null)started=now;var t=now/1000,open=Math.min(1,(now-started)/1600),e=1-Math.pow(1-open,3);
 pages.forEach(function(m,i){var o=i-4;m.position.set(o*.34*e,Math.sin(t*.8+i*.6)*.05-o*.04*e,o*.28);m.rotation.z=-o*.045*e});
-g.rotation.y=-.32+mx*.25;g.rotation.x=.04+my*.15;g.position.x=.35;g.scale.setScalar(1.2);R.render(sc,cam)})();})();
+g.rotation.y=-.32+mx*.25;g.rotation.x=.04+my*.15;g.position.x=.35;g.scale.setScalar(1.2);R.render(sc,cam);frame=requestAnimationFrame(loop)}
+if(visible)frame=requestAnimationFrame(loop);
+}
+var observer=new IntersectionObserver(function(entries){visible=entries[0].isIntersecting;
+if(visible){if(!loaded){loaded=true;var script=document.createElement('script');
+script.src='https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+script.integrity='sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu';
+script.crossOrigin='anonymous';script.onload=initialize;script.onerror=function(){c.remove()};document.head.appendChild(script)}
+else if(!frame)frame=requestAnimationFrame(loop)}
+else if(frame){cancelAnimationFrame(frame);frame=0}}, {threshold:.01});
+observer.observe(c)})();
 </script>
 <script>
 (function(){var b=document.getElementById('back'),t=document.getElementById('title'),say=document.getElementById('say');

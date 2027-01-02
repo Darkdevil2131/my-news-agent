@@ -28,18 +28,28 @@ def refresh():
     finally:
         lock.release()
 
-def news():
+def start_refresh():
     now = time.time()
-    if now - cache["refreshed_at"] > 1800 and now - cache["tried"] > 60 and lock.acquire(blocking=False):
-        cache["tried"] = now
-        worker = threading.Thread(target=refresh, daemon=True)
-        worker.start()
+    if now - cache["refreshed_at"] <= 1800 or now - cache["tried"] <= 60:
+        return False
+    if not lock.acquire(blocking=False):
+        return False
+    cache["tried"] = now
+    try:
+        threading.Thread(target=refresh, daemon=True).start()
+    except Exception:
+        lock.release()
+        raise
+    return True
+
+def news():
+    start_refresh()
     return cache
 
 def mailer(**data):
     try:
         data["secret"] = os.environ["MAILER_SECRET"]
-        r = requests.post(os.environ["MAILER_URL"], json=data, timeout=45)
+        r = requests.post(os.environ["MAILER_URL"], json=data, timeout=(5, 15))
         reply = r.text.strip()
         if r.status_code >= 400 or reply != "ok":
             text = reply
@@ -88,16 +98,8 @@ def subscribe_page():
 @app.get("/api/top")
 def api_top():
     if time.time() - cache["refreshed_at"] > 1800:
-        if not lock.acquire(timeout=110):
-            return jsonify(error="news refresh is still running"), 503
-        try:
-            if time.time() - cache["refreshed_at"] > 1800:
-                update_cache()
-        except Exception as ex:
-            print(f"scheduled refresh failed: {ex}", flush=True)
-            return jsonify(error="news refresh failed"), 503
-        finally:
-            lock.release()
+        news()
+        return jsonify(error="news refresh is in progress"), 503
     c = cache
     if not c["top"] or time.time() - c["at"] > 6 * 3600:
         return jsonify(error="no fresh news"), 503

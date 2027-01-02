@@ -188,15 +188,25 @@ def rank(state):
     for a in arts:
         a["score"] += 1.5 * bool(TOPIC_RE.search(a["title"]))
     top, used = [], {}
-    for a in sorted(arts, key=lambda x: x["score"], reverse=True):
-        if used.get(a["source"], 0) >= 2 or any(len(words(a["title"]) & words(t["title"])) >= 3 for t in top):
-            continue
-        if not link_works(a["link"]):
-            continue
-        top.append(a)
-        used[a["source"]] = used.get(a["source"], 0) + 1
-        if len(top) == 5:
-            break
+    ranked = sorted(arts, key=lambda x: x["score"], reverse=True)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for start in range(0, len(ranked), 8):
+            candidates = [
+                a for a in ranked[start:start + 8]
+                if used.get(a["source"], 0) < 2
+                and not any(len(words(a["title"]) & words(t["title"])) >= 3 for t in top)
+            ]
+            works = pool.map(lambda a: link_works(a["link"]), candidates)
+            for article, is_live in zip(candidates, works):
+                if (not is_live or used.get(article["source"], 0) >= 2 or
+                        any(len(words(article["title"]) & words(t["title"])) >= 3 for t in top)):
+                    continue
+                top.append(article)
+                used[article["source"]] = used.get(article["source"], 0) + 1
+                if len(top) == 5:
+                    break
+            if len(top) == 5:
+                break
     missing_images = [article for article in top if not article.get("image")]
     if missing_images:
         with ThreadPoolExecutor(max_workers=len(missing_images)) as pool:
