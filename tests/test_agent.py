@@ -89,6 +89,14 @@ def test_verge_story_images_are_resized_without_changing_other_publishers():
     other = "https://images.example/story.jpg"
     assert image({"media_content": [{"url": other}]}) == other
 
+def test_inc42_story_images_are_resized():
+    from agent import image
+    original = "https://inc42.com/cdn-cgi/image/quality=90/https://asset.inc42.com/2027/story.jpg"
+
+    resized = image({"media_content": [{"url": original}]})
+
+    assert resized == "https://inc42.com/cdn-cgi/image/width=1200,quality=75/https://asset.inc42.com/2027/story.jpg"
+
 def test_fields():
     from agent import category
     titles = ["Data Science Intern", "Talent Acquisition Intern", "Content - Intern", "Software Engineer Intern",

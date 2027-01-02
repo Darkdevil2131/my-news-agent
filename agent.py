@@ -24,15 +24,22 @@ def on_domain(url, domains):
 
 def optimize_story_image(url):
     parsed = urlparse(html.unescape(url or ""))
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname != "platform.theverge.com"
-        or not parsed.path.startswith("/wp-content/uploads/")
-    ):
+    if parsed.scheme != "https":
         return url
-    query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True) if key != "w"]
-    query.append(("w", "1200"))
-    return parsed._replace(query=urlencode(query)).geturl()
+    if parsed.hostname == "platform.theverge.com" and parsed.path.startswith("/wp-content/uploads/"):
+        query = [(key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True) if key != "w"]
+        query.append(("w", "1200"))
+        return parsed._replace(query=urlencode(query)).geturl()
+    marker = "/cdn-cgi/image/"
+    source_marker = "/https://asset.inc42.com/"
+    if parsed.hostname == "inc42.com" and parsed.path.startswith(marker):
+        options, separator, source = parsed.path[len(marker):].partition(source_marker)
+        if separator:
+            options = [option for option in options.split(",") if not option.startswith(("width=", "quality="))]
+            options.extend(("width=1200", "quality=75"))
+            path = marker + ",".join(options) + separator + source
+            return parsed._replace(path=path).geturl()
+    return url
 
 def link_works(url):
     """Drop only links that are clearly dead; some publishers block bots with 403."""

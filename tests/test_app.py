@@ -150,7 +150,7 @@ def test_homepage_defers_story_photos_until_near_viewport(monkeypatch):
 
     assert response.status_code == 200
     assert b'data-src="https://images.example/story.jpg"' in response.data
-    assert b'rootMargin:\'0px\'' in response.data
+    assert b'rootMargin:\'300px 0px\'' in response.data
 
 def test_mailer_logs_unexpected_reply_and_redacts_signup_details(monkeypatch, capsys):
     class Response:
