@@ -18,6 +18,8 @@ def test_pages_and_escaping(monkeypatch):
     assert b'class="book-scene"' in home.data
     assert b"page-in" in home.data
     assert b"requestAnimationFrame" in home.data
+    assert b"mouse-bubble" in home.data
+    assert b"pointer:fine" in home.data
     assert "https://cdnjs.cloudflare.com" not in home.headers["Content-Security-Policy"]
     assert [c.get(p).status_code for p in ("/health", "/privacy", "/api/top", "/nope")] == [200, 200, 200, 404]
 
