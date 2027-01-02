@@ -18,5 +18,6 @@ Local preview: `pip install -r requirements.txt && python app.py`
 - `sendTest` emails you today's tech and internship openings right away.
 - `diagnose` logs the site status, triggers, quota and subscriber states. Send that log when something breaks.
 - The daily schedule runs independently of website visits. Apps Script may run near the scheduled minute rather than exactly on it.
+- Render Free web services sleep after 15 minutes without inbound traffic; waking one can take about a minute. This hosting delay cannot be fixed by frontend changes. Use a paid, always-on instance if the site must respond immediately after idle periods.
 - Internship listings are fetched from public Greenhouse, Lever, and Ashby career-board APIs. Only India-based or explicitly India-eligible remote roles posted within the last 7 days are included, and an application URL must respond over HTTPS before it is shown or emailed.
 - A stale news API request starts a background refresh and responds with a temporary 503 instead of occupying a web worker; the mailer retries while the refresh runs. This works with the single Gunicorn worker configured in `render.yaml`, which keeps the in-memory cache shared by all web threads. The site and email show at most 12 internships for the selected field; if none match, they report that rather than substituting openings from another field.

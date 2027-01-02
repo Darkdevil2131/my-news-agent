@@ -13,9 +13,11 @@ def test_pages_and_escaping(monkeypatch):
     c = client(monkeypatch)
     home = c.get("/")
     assert b"<script>x" not in home.data
-    assert b"<script" not in home.data
     assert b"fonts.googleapis.com" not in home.data
     assert b"cdnjs.cloudflare.com" not in home.data
+    assert b'class="book-scene"' in home.data
+    assert b"page-in" in home.data
+    assert b"requestAnimationFrame" in home.data
     assert "https://cdnjs.cloudflare.com" not in home.headers["Content-Security-Policy"]
     assert [c.get(p).status_code for p in ("/health", "/privacy", "/api/top", "/nope")] == [200, 200, 200, 404]
 
@@ -56,10 +58,17 @@ def test_cold_news_requests_do_not_wait_for_background_refresh(monkeypatch):
     class Lock:
         def __init__(self):
             self.calls = []
+            self.held = False
 
         def acquire(self, *args, **kwargs):
             self.calls.append((args, kwargs))
+            if self.held:
+                return False
+            self.held = True
             return True
+
+        def locked(self):
+            return self.held
 
     class Thread:
         def __init__(self, target, daemon):
@@ -113,6 +122,20 @@ def test_homepage_reports_job_board_outage(monkeypatch):
     c = client(monkeypatch)
     app.cache["internships"] = None
     assert b"job boards couldn" in c.get("/").data
+
+def test_homepage_reports_and_polls_initial_refresh(monkeypatch):
+    c = client(monkeypatch)
+    app.cache.update(top=[], internships=None, at=0, refreshed_at=0, tried=time.time())
+    monkeypatch.setattr(app, "news", lambda: app.cache)
+    monkeypatch.setattr(app, "lock", SimpleNamespace(locked=lambda: True))
+
+    response = c.get("/")
+
+    assert response.status_code == 200
+    assert b"Fetching the latest stories from publishers" in response.data
+    assert b"Checking company career boards" in response.data
+    assert b"couldn\xe2\x80\x99t be loaded" not in response.data
+    assert b"fetch('/api/top'" in response.data
 
 def test_mailer_logs_unexpected_reply_and_redacts_signup_details(monkeypatch, capsys):
     class Response:
@@ -186,6 +209,7 @@ def test_news_api_schedules_stale_refresh_without_blocking(monkeypatch):
     response = c.get("/api/top")
 
     assert response.status_code == 503
+    assert response.headers["Retry-After"] == "5"
     assert calls == []
     assert len(workers) == 1
     workers[0].target()

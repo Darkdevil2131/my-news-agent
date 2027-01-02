@@ -76,7 +76,8 @@ def stamp(c):
 def home():
     c = news()
     jobs = None if c["internships"] is None else c["internships"][:4]
-    return render_template("index.html", stories=c.get("top"), jobs=jobs, updated=stamp(c))
+    refreshing = lock.locked() and not c["top"] and not c["refreshed_at"]
+    return render_template("index.html", stories=c.get("top"), jobs=jobs, updated=stamp(c), refreshing=refreshing)
 
 @app.get("/internships")
 def internships_page():
@@ -99,7 +100,10 @@ def subscribe_page():
 def api_top():
     if time.time() - cache["refreshed_at"] > 1800:
         news()
-        return jsonify(error="news refresh is in progress"), 503
+        response = jsonify(error="news refresh is in progress")
+        response.status_code = 503
+        response.headers["Retry-After"] = "5"
+        return response
     c = cache
     if not c["top"] or time.time() - c["at"] > 6 * 3600:
         return jsonify(error="no fresh news"), 503

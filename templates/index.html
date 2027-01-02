@@ -1,25 +1,59 @@
 {% extends "base.html" %}
-{% block css %}.hero{position:relative;height:100vh;min-height:720px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:radial-gradient(ellipse at center,#8b454566 0%,#141414cc 60%,#000000f2 100%)}
-.title{position:relative;margin:0;font-size:12vw}.label{position:relative;font-size:clamp(1.2rem,2.4vw,2rem)}
-.intro{position:relative;max-width:42rem;padding:0 24px;margin:32px 0;color:#ffffffb3}
+{% block css %}.hero{position:relative;height:100vh;min-height:720px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#000}
+.hero-bg{position:absolute;inset:-8%;background:radial-gradient(ellipse at center,#8b454566 0%,#141414cc 60%,#000000f2 100%);will-change:transform}
+.book-scene{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;perspective:1000px;pointer-events:none}
+.book-stack{position:relative;width:clamp(150px,24vw,310px);aspect-ratio:.74;transform:translateX(45%) rotateY(-24deg) rotateZ(7deg);transform-style:preserve-3d;opacity:.5}
+.book-page,.book-cover{position:absolute;inset:0;border:1px solid #ffffff44;background:linear-gradient(90deg,#27272a,#18181b 12%,#18181b 100%);box-shadow:0 20px 50px #0008;animation:page-in .85s var(--ease) both;animation-delay:var(--delay,450ms)}
+.book-page{transform:translate3d(calc(var(--page)*8px),calc(var(--page)*-7px),calc(var(--page)*-3px))}
+.book-cover{display:flex;flex-direction:column;justify-content:space-between;padding:10%;color:#e5e5e5;font:700 clamp(1.1rem,3vw,2.4rem)/1 Georgia,"Times New Roman",serif}
+.book-cover:after{content:"";height:42%;border-top:2px solid #aaa;border-bottom:1px solid #666;background:repeating-linear-gradient(to bottom,transparent 0 15px,#71717a 16px 18px);opacity:.7}
+.book-cover small{font:400 10px ui-monospace,SFMono-Regular,Consolas,monospace;color:#aaa}
+@keyframes page-in{from{opacity:0;transform:translate3d(-42px,12px,-70px) rotateY(-38deg)}to{opacity:1}}
+.label,.title,.intro,.hero-actions{position:relative;animation:hero-rise .75s var(--ease) both}
+.label{font-size:clamp(1.2rem,2.4vw,2rem);animation-delay:80ms}
+.title{margin:0;font-size:12vw;animation-delay:160ms}
+.intro{max-width:42rem;padding:0 24px;margin:32px 0;color:#ffffffb3;animation-delay:240ms}
+.hero-actions{animation-delay:320ms}
+@keyframes hero-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
 .work{background:#fff;color:#000;padding:96px 0}.stories{display:grid;grid-template-columns:1fr 1fr;gap:32px}
 .story{position:relative;aspect-ratio:16/10;overflow:hidden;background:#18181b;color:#fff;display:flex;align-items:flex-end}.story:first-child{grid-column:1/-1;aspect-ratio:21/9}
-.story img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
+.story img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}.story:hover img{transform:scale(1.05)}
 .story .info{position:relative;width:100%;padding:32px;background:linear-gradient(transparent,#000e 45%)}.story h3{font-size:clamp(1.4rem,2.6vw,2.6rem)}.story a{text-decoration:none}.story a:after{content:"";position:absolute;inset:0}
 .story.no-image,.story:first-child.no-image{aspect-ratio:auto;min-height:240px}
-.go{position:absolute;top:20px;right:20px;width:52px;height:52px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center}
-.say{min-height:80vh;background:var(--zinc);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}.say p{font:500 clamp(2rem,5.5vw,5rem)/1.15 Georgia,"Times New Roman",serif;max-width:18ch;margin:0}.say i{display:block;height:1px;background:#ffffff4d;width:100%;max-width:320px;margin-top:40px}.latest{padding-top:96px}
-@media(max-width:820px){.hero{min-height:620px}.stories{grid-template-columns:1fr}.story,.story:first-child{aspect-ratio:4/5}.story.no-image,.story:first-child.no-image{aspect-ratio:auto;min-height:240px}.title{font-size:19vw}}{% endblock %}
+.go{position:absolute;top:20px;right:20px;width:52px;height:52px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;opacity:0;transition:opacity .3s}.story:hover .go,.story:focus-within .go{opacity:1}
+.say{min-height:80vh;background:var(--zinc);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px}.say p{font:500 clamp(2rem,5.5vw,5rem)/1.15 Georgia,"Times New Roman",serif;max-width:18ch;margin:0;transition:opacity .7s var(--ease),transform .7s var(--ease)}.say i{display:block;height:1px;background:#ffffff4d;width:100%;max-width:320px;margin-top:40px;transition:width .8s var(--ease)}
+.js .say:not(.in) p{opacity:0;transform:translateY(28px)}.js .say:not(.in) i{width:0}.latest{padding-top:96px}
+@media(max-width:820px){.hero{min-height:620px}.book-stack{transform:translateX(30%) rotateY(-24deg) rotateZ(7deg);opacity:.35}.stories{grid-template-columns:1fr}.story,.story:first-child{aspect-ratio:4/5}.story.no-image,.story:first-child.no-image{aspect-ratio:auto;min-height:240px}.title{font-size:19vw}}
+@media(prefers-reduced-motion:reduce){.book-page,.book-cover,.label,.title,.intro,.hero-actions{animation:none}.js .say:not(.in) p{opacity:1;transform:none}.js .say:not(.in) i{width:100%}}{% endblock %}
 {% block body %}
 <section class="hero">
-<div class="label"><em>the daily tech brief</em></div><h1 class="title">TOP <em>Five</em></h1>
+<div class="hero-bg" id="hero-bg" aria-hidden="true"></div><div class="book-scene" aria-hidden="true"><div class="book-stack">
+{% for page in range(5) %}<span class="book-page" style="--page:{{ page }};--delay:{{ page * 90 }}ms"></span>{% endfor %}<span class="book-cover" style="--page:5;--delay:450ms">TOP FIVE<small>THE DAILY BRIEF</small></span>
+</div></div>
+<div class="label"><em>the daily tech brief</em></div><h1 class="title" id="hero-title">TOP <em>Five</em></h1>
 <p class="intro">Five stories from named publishers and internship openings across India, sent to your inbox each morning.</p>
-<div style="position:relative"><a class="btn" href="/subscribe">Get the daily email</a> <a class="btn ghost" href="/internships">Internships</a></div></section>
+<div class="hero-actions"><a class="btn" href="/subscribe">Get the daily email</a> <a class="btn ghost" href="/internships">Internships</a></div></section>
 <section class="work"><div class="wrap"><h2>TODAY’S <em>Stories</em></h2>
 {% if stories %}<div class="stories">{% for s in stories %}<article class="story{% if not s.image %} no-image{% endif %}">{% if s.image %}<img src="{{ s.image }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">{% endif %}
 <span class="go" aria-hidden="true">↗</span><div class="info"><span class="mono">{{ s.source }}</span><h3><a href="{{ s.link }}" target="_blank" rel="noopener">{{ s.title }}</a></h3></div></article>{% endfor %}</div>
-<p class="soft">Updated {{ updated }}</p>{% else %}<p>Stories couldn’t be loaded. Refresh in a minute.</p>{% endif %}</div></section>
+<p class="soft">Updated {{ updated }}</p>{% elif refreshing %}<p class="soft" data-refreshing>Fetching the latest stories from publishers…</p>{% else %}<p>Stories couldn’t be loaded. Refresh in a minute.</p>{% endif %}</div></section>
 <section class="say"><p>Less noise. <em>Only what’s worth your morning.</em></p><i></i></section>
-{% if jobs is none %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2><p>The job boards couldn’t be loaded. Refresh in a little while.</p></div>
+{% if jobs is none %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2>{% if refreshing %}<p class="soft" data-refreshing>Checking company career boards…</p>{% else %}<p>The job boards couldn’t be loaded. Refresh in a little while.</p>{% endif %}</div>
 {% elif jobs %}<div class="wrap latest"><h2>OPEN <em>Roles</em></h2><div class="jobs">{% for j in jobs %}{% include "_job.html" %}{% endfor %}</div><p><a href="/internships">See all openings ↗</a></p></div>{% endif %}
+<script>
+(function(){var bg=document.getElementById('hero-bg'),title=document.getElementById('hero-title'),say=document.querySelector('.say');
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+if(window.IntersectionObserver&&say){document.body.classList.add('js');new IntersectionObserver(function(entries){if(entries[0].isIntersecting)say.classList.add('in')},{threshold:.25}).observe(say)}
+var frame=0;addEventListener('scroll',function(){if(frame)return;frame=requestAnimationFrame(function(){frame=0;var k=Math.min(1,scrollY/innerHeight);bg.style.transform='scale('+(1+.12*k)+')';title.style.transform='translateY('+(18*k)+'px) scale('+(1-.06*k)+')'})},{passive:true})})();
+</script>
+{% if refreshing %}<script>
+(function(){var attempts=0,maxAttempts=18;
+function check(){if(attempts>=maxAttempts){document.querySelectorAll('[data-refreshing]').forEach(function(node){node.textContent='Still waiting for the feeds. Reload this page to check again.'});return}attempts++;
+fetch('/api/top',{cache:'no-store'}).then(function(response){
+if(response.ok){location.reload();return}
+if(response.status!==503)return;
+return response.json().then(function(data){if(data.error==='news refresh is in progress')setTimeout(check,5000);else location.reload()});
+}).catch(function(){setTimeout(check,5000)})}
+setTimeout(check,5000)})();
+</script>{% endif %}
 {% endblock %}
