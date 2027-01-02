@@ -140,7 +140,7 @@ def manage(action):
 
 @app.get("/privacy")
 def privacy():
-    return page("Privacy", "We store your email address only to send this newsletter. It is kept in a private Google Sheet and deleted when you unsubscribe. We don’t sell it or add trackers. The page loads its fonts from Google Fonts.")
+    return page("Privacy", "We store your email address only to send this newsletter. It is kept in a private Google Sheet and deleted when you unsubscribe. We don’t sell it or add trackers. Pages use system fonts and don’t load fonts from external providers.")
 
 @app.get("/health")
 def health():
@@ -159,8 +159,8 @@ def secure(r):
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["X-Frame-Options"] = "DENY"
     r.headers["Referrer-Policy"] = "no-referrer"
-    r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; script-src-attr 'unsafe-inline'; "
-        "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+    r.headers["Content-Security-Policy"] = ("default-src 'self'; script-src 'unsafe-inline'; script-src-attr 'unsafe-inline'; "
+        "style-src 'unsafe-inline'; font-src 'self'; "
         "img-src https: data:; frame-ancestors 'none'")
     return r
 

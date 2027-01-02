@@ -11,7 +11,12 @@ def client(monkeypatch):
 
 def test_pages_and_escaping(monkeypatch):
     c = client(monkeypatch)
-    assert b"<script>x" not in c.get("/").data
+    home = c.get("/")
+    assert b"<script>x" not in home.data
+    assert b"<script" not in home.data
+    assert b"fonts.googleapis.com" not in home.data
+    assert b"cdnjs.cloudflare.com" not in home.data
+    assert "https://cdnjs.cloudflare.com" not in home.headers["Content-Security-Policy"]
     assert [c.get(p).status_code for p in ("/health", "/privacy", "/api/top", "/nope")] == [200, 200, 200, 404]
 
 def test_signup_validation_and_rate_limit(monkeypatch):
